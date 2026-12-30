@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VectorLineLab — 文字從 0 生成乾淨向量線稿實驗室</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-dot"></div>
+      <div>
+        <h1>VectorLineLab</h1>
+        <p class="subtitle">Text-to-Clean-Vector-Lineart · 拓撲優先變寬三次貝茲管線</p>
+      </div>
+    </div>
+    <nav class="nav-tabs">
+      <button class="nav-tab active" data-view="studio">文字生圖工作台</button>
+      <button class="nav-tab" data-view="lab">假說 H1–H3 實驗驗證</button>
+    </nav>
+    <div class="status-pill" id="gpuStatus">偵測 GPU 中...</div>
+  </header>
+
+  <!-- View 1: Text-to-Vector Studio -->
+  <main id="view-studio" class="workspace active-view">
+    <aside class="panel left-panel">
+      <section class="card">
+        <h2>1. 輸入文字（從 0 生圖）</h2>
+        <label class="field-label" for="promptInput">畫面描述（支援中文自動轉譯或英文）</label>
+        <textarea id="promptInput" rows="3" placeholder="例如：戴著耳機的貓娘頭像 或 cute anime catgirl portrait with headphones">戴著耳機的貓娘頭像</textarea>
+        <div class="preset-row">
+          <button class="chip" data-prompt="戴著耳機的貓娘頭像" data-style="anime">貓娘頭像</button>
+          <button class="chip" data-prompt="a minimalist fox spirit surrounded by cherry blossoms" data-style="anime">狐仙櫻花</button>
+          <button class="chip" data-prompt="cyberpunk katana sword emblem with lightning" data-style="logo">武士刀徽章</button>
+          <button class="chip" data-prompt="a delicate rose flower with leaves" data-style="botanical">玫瑰植物圖</button>
+        </div>
+
+        <label class="field-label" for="modelSelect">底層生圖模型</label>
+        <select id="modelSelect">
+          <option value="animagine-xl-4.0" selected>Animagine XL 4.0（精細日系動漫 · SDXL）</option>
+          <option value="sd-turbo">SD-Turbo（極速預覽 · 4 步）</option>
+        </select>
+
+        <div class="grid-2">
+          <div>
+            <label class="field-label" for="styleSelect">線稿風格</label>
+            <select id="styleSelect">
+              <option value="anime">Anime 動漫線稿</option>
+              <option value="botanical">Botanical 植物插畫</option>
+              <option value="logo">Logo 幾何徽章</option>
+              <option value="sketch">Ink Sketch 墨線草圖</option>
+            </select>
+          </div>
+          <div>
+            <label class="field-label" for="cleanModeSelect">抽線模式</label>
+            <select id="cleanModeSelect">
+              <option value="ink">Ink（保留實心黑塊）</option>
+              <option value="xdog">XDoG（純淨邊緣抽線）</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div>
+            <label class="field-label" for="seedInput">隨機種子 Seed</label>
+            <div class="seed-row">
+              <input id="seedInput" type="number" value="42" min="0" max="999999" />
+              <button id="randomSeedBtn" class="icon-btn" title="隨機 Seed">🎲</button>
+            </div>
+          </div>
+          <div>
+            <label class="field-label" for="stepsInput">擴散步數：<span id="stepsVal">18</span></label>
+            <input id="stepsInput" type="range" min="1" max="30" value="18" />
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>2. 拓撲與向量參數</h2>
+        <label class="field-label">端點閉合吸附半徑：<span id="gapVal">12</span> px</label>
+        <input id="gapSlider" type="range" min="0" max="24" step="1" value="12" />
+
+        <label class="field-label">貝茲擬合容差：<span id="tolVal">1.6</span> px</label>
+        <input id="tolSlider" type="range" min="0.8" max="3.5" step="0.1" value="1.6" />
+
+        <label class="field-label">實心黑塊分離半徑：<span id="solidVal">9</span> px</label>
+        <input id="solidSlider" type="range" min="4" max="18" step="1" value="9" />
+
+        <div class="btn-stack">
+          <button id="generateBtn" class="btn-primary">從 0 生成向量線稿</button>
+          <button id="benchmarkBtn" class="btn-secondary">載入基準測試線稿（免擴散模型）</button>
+        </div>
+        <div id="promptMeta" class="meta-box hidden"></div>
+      </section>
+
+      <section class="card">
+        <h2>3. 過程影片與 SVG 匯出</h2>
+        <p class="hint">可將 4 階段繪製過程直接轉成高畫質影片，或匯出可編輯多圖層 SVG。</p>
+        <div class="grid-2" style="margin-bottom:8px;">
+          <div>
+            <label class="field-label" for="videoDurSelect">影片長度</label>
+            <select id="videoDurSelect">
+              <option value="6">6 秒（精簡）</option>
+              <option value="8" selected>8 秒（標準）</option>
+              <option value="12">12 秒（慢速展示）</option>
+            </select>
+          </div>
+          <div>
+            <label class="field-label" for="videoResSelect">影片解析度</label>
+            <select id="videoResSelect">
+              <option value="768" selected>768×768 HD</option>
+              <option value="1024">1024×1024 Ultra</option>
+            </select>
+          </div>
+        </div>
+        <div class="btn-stack">
+          <button id="exportMp4Btn" class="btn-primary" disabled>匯出 4 階段過程影片（MP4 / H.264）</button>
+          <button id="exportWebmBtn" class="btn-secondary" disabled>匯出 4 階段過程影片（WebM / VP9）</button>
+          <button id="exportLayeredBtn" class="btn-outline" disabled>下載 4 圖層過程 SVG（含草稿與輔助線）</button>
+          <button id="exportEnvelopeBtn" class="btn-outline" disabled>下載變寬保真 SVG（AI / Web）</button>
+          <button id="exportCenterlineBtn" class="btn-outline" disabled>下載可編輯中線 SVG（CSP / Inkscape）</button>
+        </div>
+      </section>
+    </aside>
+
+    <section class="canvas-stage">
+      <div class="mode-bar">
+        <button class="mode-btn active" data-mode="playback">4 階段繪製過程</button>
+        <button class="mode-btn" data-mode="envelope">變寬完稿</button>
+        <button class="mode-btn" data-mode="centerline">可編輯中線（拖曳節點）</button>
+        <button class="mode-btn" data-mode="flatting">油漆桶填色驗證</button>
+        <button class="mode-btn" data-mode="compare">原圖疊對</button>
+      </div>
+
+      <div id="subToolbar" class="sub-toolbar hidden"></div>
+
+      <div class="canvas-wrapper" id="canvasWrapper">
+        <div id="loadingOverlay" class="loading-overlay hidden">
+          <div class="spinner"></div>
+          <p id="loadingText">正在以本地 GPU 生成並向量化...</p>
+        </div>
+        <svg id="vectorCanvas" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg">
+          <rect width="512" height="512" fill="#ffffff" />
+          <g id="layer-raster"></g>
+          <g id="layer-flatting"></g>
+          <g id="layer-guides"></g>
+          <g id="layer-rough"></g>
+          <g id="layer-solid"></g>
+          <g id="layer-strokes"></g>
+          <g id="layer-pen"></g>
+          <g id="layer-handles"></g>
+        </svg>
+      </div>
+
+      <div class="canvas-footer">
+        <span id="canvasHint">點擊「從 0 生成向量線稿」或切換至「可編輯中線」拖曳任何三次貝茲控制點。</span>
+        <span id="tierLegend" class="tier-legend">
+          <i class="dot t1"></i>T1 主結構
+          <i class="dot t2"></i>T2 內部特徵
+          <i class="dot t3"></i>T3 細節
+        </span>
+      </div>
+    </section>
+
+    <aside class="panel right-panel">
+      <section class="card">
+        <h2>拓撲與還原度量化指標</h2>
+        <div class="metrics-grid" id="liveMetrics">
+          <div class="metric-tile"><span>有效筆畫數</span><strong id="mStrokes">—</strong></div>
+          <div class="metric-tile"><span>貝茲曲線段</span><strong id="mSegments">—</strong></div>
+          <div class="metric-tile"><span>端點閉合率</span><strong id="mClosure">—</strong></div>
+          <div class="metric-tile"><span>碎線占比</span><strong id="mFrag">—</strong></div>
+          <div class="metric-tile"><span>由粗到細 ρ</span><strong id="mSpearman">—</strong></div>
+          <div class="metric-tile"><span>Chamfer 誤差</span><strong id="mChamfer">—</strong></div>
+          <div class="metric-tile"><span>筆畫 IoU</span><strong id="mIou">—</strong></div>
+          <div class="metric-tile"><span>耗時 (生圖/向量)</span><strong id="mLatency">—</strong></div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>單筆方程式檢視器 B(t) &amp; W(t)</h2>
+        <p class="hint">在畫布點擊任一條曲線，檢視並即時拖曳修改其三次貝茲控制點。</p>
+        <div id="strokeInspector" class="inspector-box">尚未選取筆畫</div>
+      </section>
+
+      <section class="card">
+        <h2>原始生成圖預覽</h2>
+        <div class="thumb-pair">
+          <div>
+            <span class="thumb-label">擴散原圖</span>
+            <img id="rawThumb" class="thumb-img" alt="Raw diffusion output" />
+          </div>
+          <div>
+            <span class="thumb-label">抽線淨化後</span>
+            <img id="cleanThumb" class="thumb-img" alt="Cleaned lineart" />
+          </div>
+        </div>
+      </section>
+    </aside>
+  </main>
+
+  <!-- View 2: Scientific Hypotheses H1-H3 Validation Lab -->
+  <main id="view-lab" class="lab-container">
+    <div class="lab-header">
+      <div>
+        <h2>開放式技術難題：猜想與量化驗證報告（H1 / H2 / H3）</h2>
+        <p class="subtitle">所有數據皆由本機 PyTorch + 幾何拓撲管線實測產出，非模擬假資料。</p>
+      </div>
+      <button id="rerunExpBtn" class="btn-secondary">重新執行本機實測</button>
+    </div>
+
+    <div class="lab-grid">
+      <section class="card lab-card">
+        <div class="badge-row">
+          <span class="badge">假說 H1</span>
+          <span class="badge badge-pass" id="h1Badge">載入中...</span>
+        </div>
+        <h3>Turn 4 固定平滑度 MSE 會導致線寬塌縮；多尺度金字塔 + 退火 SDF 可穩定收斂</h3>
+        <p class="exp-desc">
+          針對原對話 Turn 4 的非重疊拱形線測試（<code>gt_pts</code> vs <code>pred_pts</code>）：
+          固定 <code>smoothness = 0.6/W</code> 在距離超過約 6px 後梯度消失，純 MSE 會逼迫線寬縮成 0.0005；
+          改用多尺度高斯金字塔 Loss + <code>smoothness</code> 退火 + Logit 參數化後，曲線能跨距離吸附並還原兩端尖細、中間加粗的筆壓。
+        </p>
+        <div class="h1-visuals">
+          <div class="h1-box">
+            <span class="thumb-label">幾何對比（黑=目標 / 紅=Turn 4 原版 / 綠=修正版）</span>
+            <svg id="h1CurveSvg" viewBox="0 0 260 220"></svg>
+          </div>
+          <div class="h1-box">
+            <span class="thumb-label">300 步 Sharp MSE 收斂曲線</span>
+            <svg id="h1LossSvg" viewBox="0 0 320 220"></svg>
+          </div>
+        </div>
+        <table class="data-table" id="h1Table"></table>
+      </section>
+
+      <section class="card lab-card">
+        <div class="badge-row">
+          <span class="badge">假說 H2 &amp; H3</span>
+          <span class="badge badge-pass" id="h2Badge">載入中...</span>
+        </div>
+        <h3>拓撲優先混合管線顯著減少碎線、提升端點閉合率，並透過雙軌輸出解決 SVG 1.1 筆壓限制</h3>
+        <p class="exp-desc">
+          在同一張含「變寬筆壓、X/T 交點、6px 微斷口、實心黑瞳孔」的 512×512 基準線稿上進行三組消融對照：
+          <strong>Baseline A</strong>（隨機初始化可微分優化）、<strong>Baseline B</strong>（樸素骨架追蹤）、<strong>Proposed C</strong>（實心塊分離 + 交點切線續接 + 端點吸附 + 尖角保留貝茲擬合）。
+        </p>
+        <table class="data-table" id="h2Table"></table>
+        <div class="h2-visuals">
+          <div class="h2-box">
+            <span class="thumb-label">基準輸入圖（含 6px 下巴斷口 &amp; 實心瞳孔）</span>
+            <img id="h2BenchImg" class="h2-preview" alt="Benchmark input" />
+          </div>
+          <div class="h2-box">
+            <span class="thumb-label">Baseline B：樸素骨架（瞳孔塌縮為枯枝、碎線多）</span>
+            <div id="h2NaiveSvg" class="h2-preview svg-slot"></div>
+          </div>
+          <div class="h2-box">
+            <span class="thumb-label">Proposed C：拓撲優先變寬向量（實心塊分離 + 斷口閉合）</span>
+            <div id="h2ProposedSvg" class="h2-preview svg-slot"></div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
