@@ -424,3 +424,91 @@ class LocalTextToLineartEngine:
             "model_key": self.active_model_key,
             "model_id": spec["repo_id"],
         }
+
+    def generate_img2img(
+        self,
+        init_rgb: np.ndarray,
+        prompt: str,
+        strength: float = 0.65,
+        style: str = "anime",
+        seed: int = 42,
+        steps: int | None = None,
+        clean_mode: str = "ink",
+        model_key: str = "sd-turbo",
+    ) -> dict[str, Any]:
+        """Re-imagine an evolving vector canvas via Img2Img sharing loaded pipeline weights.
+
+        Uses ``AutoPipelineForImage2Image.from_pipe`` so zero duplicate VRAM is
+        allocated when switching between Txt2Img and Img2Img on the same model.
+
+        Args:
+            init_rgb: Rasterized current vector canvas ``(H, W, 3)`` uint8.
+            prompt: User text prompt.
+            strength: Denoising strength in ``(0.15, 0.98]``.
+            style: Style preset.
+            seed: Random seed.
+            steps: Inference steps (auto-scaled so ``int(steps * strength) >= 1``).
+            clean_mode: Post-processing mode.
+            model_key: Target model key.
+
+        Returns:
+            Dict containing raw RGB, cleaned RGB lineart, and timing metadata.
+        """
+        import torch
+        from diffusers import AutoPipelineForImage2Image
+
+        spec = self.ensure_loaded(model_key)
+        subject, full_prompt, neg_prompt = normalize_prompt_to_lineart(
+            prompt, style=style, model_key=self.active_model_key
+        )
+        eff_strength = max(0.2, min(float(strength), 0.96))
+        base_steps = int(steps) if steps is not None else int(spec["default_steps"])
+        # Ensure diffusers img2img executes at least 2 denoising steps (especially for sd-turbo)
+        min_steps = max(2, int(np.ceil(2.0 / eff_strength))) if spec["family"] == "sd_turbo" else 8
+        n_steps = max(min_steps, base_steps)
+        gen_size = int(spec["gen_size"])
+        out_size = int(spec["out_size"])
+
+        init_pil = Image.fromarray(init_rgb).convert("RGB").resize(
+            (gen_size, gen_size), Image.Resampling.LANCZOS
+        )
+
+        # Share components zero-copy from already loaded txt2img pipeline
+        img2img_pipe = AutoPipelineForImage2Image.from_pipe(self._pipe)
+        if hasattr(img2img_pipe, "set_progress_bar_config"):
+            img2img_pipe.set_progress_bar_config(disable=True)
+
+        t0 = time.perf_counter()
+        gen_device = "cpu" if spec["family"] == "sdxl" else self._device
+        generator = torch.Generator(device=gen_device).manual_seed(int(seed))
+
+        call_kwargs: dict[str, Any] = {
+            "prompt": full_prompt,
+            "image": init_pil,
+            "strength": eff_strength,
+            "num_inference_steps": min(n_steps, 35),
+            "guidance_scale": float(spec["guidance_scale"]),
+            "generator": generator,
+        }
+        if neg_prompt:
+            call_kwargs["negative_prompt"] = neg_prompt
+
+        result = img2img_pipe(**call_kwargs)
+        gen_ms = (time.perf_counter() - t0) * 1000.0
+
+        pil_img = result.images[0].convert("RGB")
+        if out_size != gen_size:
+            pil_img = pil_img.resize((out_size, out_size), Image.Resampling.LANCZOS)
+
+        raw_rgb = np.array(pil_img)
+        cleaned_rgb = postprocess_to_clean_lineart(raw_rgb, mode=clean_mode)
+        return {
+            "raw_rgb": raw_rgb,
+            "cleaned_rgb": cleaned_rgb,
+            "translated_subject": subject,
+            "full_prompt": full_prompt,
+            "generation_ms": round(gen_ms, 1),
+            "device": self._device,
+            "model_key": self.active_model_key,
+            "model_id": spec["repo_id"],
+        }

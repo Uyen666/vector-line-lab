@@ -17,6 +17,7 @@
     </div>
     <nav class="nav-tabs">
       <button class="nav-tab active" data-view="studio">文字生圖工作台</button>
+      <button class="nav-tab" data-view="esve">多未來演化試錯（ESVE）</button>
       <button class="nav-tab" data-view="lab">假說 H1–H3 實驗驗證</button>
     </nav>
     <div class="status-pill" id="gpuStatus">偵測 GPU 中...</div>
@@ -200,7 +201,125 @@
     </aside>
   </main>
 
-  <!-- View 2: Scientific Hypotheses H1-H3 Validation Lab -->
+  <!-- View 2: ESVE Evolutionary Multi-Future Trial-and-Error Canvas -->
+  <main id="view-esve" class="workspace">
+    <aside class="panel left-panel">
+      <section class="card">
+        <div class="badge-row" style="margin-bottom:6px;">
+          <span class="badge">獨創技術</span>
+          <span class="badge badge-pass">ESVE 量子分岔試錯</span>
+        </div>
+        <h2>1. 從完全空白畫布開始演化</h2>
+        <p class="hint">
+          每輪不預設完稿，而是從當前畫布平行採樣 <strong>K 條隨機未來</strong>：
+          所有未來交會處「鎖定清線」、分歧處標為「探索幽靈線」、失去共識的舊筆畫直接「<strong>真實擦除</strong>」。
+        </p>
+        <label class="field-label" for="esvePrompt">畫面描述（中／英）</label>
+        <textarea id="esvePrompt" rows="2">戴著耳機的貓娘頭像</textarea>
+
+        <label class="field-label" for="esveModel">思考大腦（底層模型）</label>
+        <select id="esveModel">
+          <option value="sd-turbo" selected>SD-Turbo（極速多未來 K=3，每輪 ~2 秒 · 推薦測試）</option>
+          <option value="animagine-xl-4.0">Animagine XL 4.0（精細日系動漫演化，每輪 ~40 秒）</option>
+        </select>
+
+        <div class="grid-2">
+          <div>
+            <label class="field-label" for="esveFutures">平行未來數 K：<span id="esveKVal">3</span></label>
+            <input id="esveFutures" type="range" min="2" max="4" value="3" />
+          </div>
+          <div>
+            <label class="field-label" for="esveSeed">Seed</label>
+            <input id="esveSeed" type="number" value="42" min="0" max="999999" />
+          </div>
+        </div>
+
+        <div class="btn-stack">
+          <button id="esveStepBtn" class="btn-primary">執行下一輪（Round 1 空白起稿）</button>
+          <button id="esveRunAllBtn" class="btn-secondary">自動完整演化 4 輪（空白 → 試錯 → 完稿）</button>
+          <button id="esveResetBtn" class="btn-outline">清空回空白畫布</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>2. 視覺圖層與因果介入</h2>
+        <p class="hint">
+          可在 <strong>任意一輪結束後</strong> 直接在中間畫布點擊線條、拖曳紅/藍貝茲節點，再按「執行下一輪」，觀察 AI 如何推翻舊線、順著你的改動長出全新未來！
+        </p>
+        <label class="check-row"><input id="esveShowHeatmap" type="checkbox" checked /> 顯示「AI 猶豫不確定性熱圖」（紫紅發光＝多未來分歧處）</label>
+        <label class="check-row"><input id="esveShowErased" type="checkbox" checked /> 顯示「本輪擦除錯筆」（紅色虛線刪除紀錄）</label>
+        <label class="check-row"><input id="esveShowGhost" type="checkbox" checked /> 顯示「探索試探草稿」（灰藍半透明線）</label>
+        <label class="check-row"><input id="esveEditHandles" type="checkbox" checked /> 啟用中途拖曳貝茲控制點（因果介入）</label>
+
+        <div class="btn-stack" style="margin-top:10px;">
+          <button id="esveExportSvgBtn" class="btn-outline" disabled>匯出本輪演化結果 SVG</button>
+        </div>
+      </section>
+    </aside>
+
+    <section class="canvas-stage">
+      <div class="mode-bar" id="esveRoundBar">
+        <button class="mode-btn active" data-eround="1" disabled>Round 1 空白起稿</button>
+        <button class="mode-btn" data-eround="2" disabled>Round 2 試錯擦除</button>
+        <button class="mode-btn" data-eround="3" disabled>Round 3 精修分岔</button>
+        <button class="mode-btn" data-eround="4" disabled>Round 4 共識鎖定</button>
+      </div>
+
+      <div class="canvas-wrapper">
+        <div id="esveLoading" class="loading-overlay hidden">
+          <div class="spinner"></div>
+          <p id="esveLoadingText">正在平行想像 K 條隨機未來並計算共識場與擦除決策...</p>
+        </div>
+        <svg id="esveCanvas" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg">
+          <rect width="512" height="512" fill="#ffffff" />
+          <g id="esve-heatmap"></g>
+          <g id="esve-erased"></g>
+          <g id="esve-ghost"></g>
+          <g id="esve-solid"></g>
+          <g id="esve-active"></g>
+          <g id="esve-handles"></g>
+        </svg>
+      </div>
+
+      <div class="canvas-footer">
+        <span id="esveCanvasHint">目前為空白畫布：點左側「執行下一輪」或「自動完整演化 4 輪」開始從 0 試錯。</span>
+        <span class="tier-legend">
+          <i class="dot" style="background:#ef4444"></i>擦除錯筆
+          <i class="dot" style="background:#64748b"></i>探索草稿
+          <i class="dot" style="background:#10b981"></i>演進修正
+          <i class="dot" style="background:#111111;border:1px solid #666"></i>共識鎖定
+        </span>
+      </div>
+    </section>
+
+    <aside class="panel right-panel">
+      <section class="card">
+        <h2>達爾文筆畫演化帳本</h2>
+        <div class="metrics-grid">
+          <div class="metric-tile"><span>目前輪次</span><strong id="eRound">— / 4</strong></div>
+          <div class="metric-tile"><span>認知不確定性 U</span><strong id="eUnc">—</strong></div>
+          <div class="metric-tile"><span>✕ 本輪擦除錯筆</span><strong id="eErased" style="color:#ff6b7a">—</strong></div>
+          <div class="metric-tile"><span>↻ 演進精修舊筆</span><strong id="eMutated" style="color:#3dd9b6">—</strong></div>
+          <div class="metric-tile"><span>+ 新增共識筆畫</span><strong id="eBorn">—</strong></div>
+          <div class="metric-tile"><span>? 猶豫探索草稿</span><strong id="eExplore">—</strong></div>
+        </div>
+        <div id="esveActionLog" class="inspector-box" style="margin-top:8px;max-height:120px;">尚未開始演化</div>
+      </section>
+
+      <section class="card">
+        <h2>本輪 K 條平行想像未來（蒙地卡羅分岔）</h2>
+        <p class="hint">系統同時想像以下 K 個未來，只保留交集共識、擦除分歧錯線。</p>
+        <div id="esveFuturesGrid" class="futures-grid"></div>
+      </section>
+
+      <section class="card">
+        <h2>認知不確定性收斂曲線（Entropy Collapse）</h2>
+        <svg id="esveUncChart" viewBox="0 0 280 120" style="width:100%;background:#0c0f16;border-radius:8px;border:1px solid #2a3449;"></svg>
+      </section>
+    </aside>
+  </main>
+
+  <!-- View 3: Scientific Hypotheses H1-H3 Validation Lab -->
   <main id="view-lab" class="lab-container">
     <div class="lab-header">
       <div>

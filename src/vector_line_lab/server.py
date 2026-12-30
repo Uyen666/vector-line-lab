@@ -12,6 +12,7 @@ from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from .evolution_engine import run_evolution_round
 from .experiments import run_all_experiments
 from .text_to_lineart import (
     MODEL_REGISTRY,
@@ -77,6 +78,31 @@ class ExportVideoRequest(BaseModel):
     fps: int = Field(default=30, ge=15, le=60)
     duration_sec: float = Field(default=8.0, ge=3.0, le=25.0)
     keep_draft: bool = Field(default=False)
+
+
+class EvolutionStepRequest(BaseModel):
+    """Payload for executing one causal round of ESVE (supports user mid-round edits)."""
+
+    prompt: str = Field(..., min_length=1, max_length=300)
+    round_idx: int = Field(default=1, ge=1, le=4)
+    prev_strokes: list[dict[str, Any]] = Field(default_factory=list)
+    prev_solid_fills: list[list[list[float]]] = Field(default_factory=list)
+    model_key: str = Field(default="sd-turbo")
+    style: str = Field(default="anime")
+    seed: int = Field(default=42, ge=0, le=999999)
+    num_futures: int = Field(default=3, ge=2, le=4)
+    clean_mode: str = Field(default="ink")
+
+
+class EvolutionRunAllRequest(BaseModel):
+    """Payload for running all 4 causal ESVE rounds sequentially from a blank canvas."""
+
+    prompt: str = Field(..., min_length=1, max_length=300)
+    model_key: str = Field(default="sd-turbo")
+    style: str = Field(default="anime")
+    seed: int = Field(default=42, ge=0, le=999999)
+    num_futures: int = Field(default=3, ge=2, le=4)
+    clean_mode: str = Field(default="ink")
 
 
 @app.get("/api/health")
@@ -210,6 +236,60 @@ def export_process_video(req: ExportVideoRequest) -> Response:
         media_type=mime,
         headers={"Content-Disposition": f'attachment; filename="vectorline_process.{fmt}"'},
     )
+
+
+@app.post("/api/evolution/step")
+def evolution_step(req: EvolutionStepRequest) -> dict[str, Any]:
+    """Run one causal round of Multi-Future Consensus + Darwinian Stroke Evolution."""
+    try:
+        return run_evolution_round(
+            engine=engine,
+            prompt=req.prompt,
+            round_idx=req.round_idx,
+            prev_strokes=req.prev_strokes,
+            prev_solid_fills=req.prev_solid_fills,
+            model_key=req.model_key,
+            style=req.style,
+            base_seed=req.seed,
+            num_futures=req.num_futures,
+            clean_mode=req.clean_mode,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Evolution step failed: {exc}") from exc
+
+
+@app.post("/api/evolution/run_all")
+def evolution_run_all(req: EvolutionRunAllRequest) -> dict[str, Any]:
+    """Run all 4 causal ESVE rounds sequentially starting from a completely blank canvas."""
+    rounds: list[dict[str, Any]] = []
+    cur_strokes: list[dict[str, Any]] = []
+    cur_solids: list[list[list[float]]] = []
+    try:
+        for r_idx in (1, 2, 3, 4):
+            snap = run_evolution_round(
+                engine=engine,
+                prompt=req.prompt,
+                round_idx=r_idx,
+                prev_strokes=cur_strokes,
+                prev_solid_fills=cur_solids,
+                model_key=req.model_key,
+                style=req.style,
+                base_seed=req.seed,
+                num_futures=req.num_futures,
+                clean_mode=req.clean_mode,
+            )
+            rounds.append(snap)
+            cur_strokes = snap["active_strokes"]
+            cur_solids = snap["solid_fills"]
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Evolution run_all failed: {exc}") from exc
+
+    return {
+        "prompt": req.prompt,
+        "model_key": req.model_key,
+        "num_futures": req.num_futures,
+        "rounds": rounds,
+    }
 
 
 if WEB_DIR.exists():

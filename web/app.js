@@ -853,9 +853,379 @@ document.querySelectorAll(".nav-tab").forEach((btn) => {
     btn.classList.add("active");
     const target = btn.dataset.view;
     document.getElementById("view-studio").classList.toggle("active-view", target === "studio");
+    document.getElementById("view-esve").classList.toggle("active-view", target === "esve");
     document.getElementById("view-lab").classList.toggle("active-view", target === "lab");
     if (target === "lab" && !state.labLoaded) loadExperiments(false);
   });
+});
+
+// =========================================================================
+// ESVE — Evolutionary Stochastic Vector Equilibrium (Multi-Future Trial & Error)
+// =========================================================================
+const esveState = {
+  rounds: [], // array of round snapshots (index 0 = Round 1 .. index 3 = Round 4)
+  viewIdx: -1, // currently inspected round index
+  selectedStrokeIdx: null,
+  dragInfo: null, // { strokeIdx, segIdx, key }
+  showHeatmap: true,
+  showErased: true,
+  showGhost: true,
+  editHandles: true,
+};
+
+function currentEsveSnap() {
+  if (esveState.viewIdx < 0 || esveState.viewIdx >= esveState.rounds.length) return null;
+  return esveState.rounds[esveState.viewIdx];
+}
+
+function renderEsveCanvas() {
+  const gHeat = document.getElementById("esve-heatmap");
+  const gErased = document.getElementById("esve-erased");
+  const gGhost = document.getElementById("esve-ghost");
+  const gSolid = document.getElementById("esve-solid");
+  const gActive = document.getElementById("esve-active");
+  const gHandles = document.getElementById("esve-handles");
+  if (!gHeat) return;
+
+  gHeat.innerHTML = "";
+  gErased.innerHTML = "";
+  gGhost.innerHTML = "";
+  gSolid.innerHTML = "";
+  gActive.innerHTML = "";
+  gHandles.innerHTML = "";
+
+  const snap = currentEsveSnap();
+  if (!snap) return;
+
+  const W = snap.width || 512;
+  const H = snap.height || 512;
+  document.getElementById("esveCanvas").setAttribute("viewBox", `0 0 ${W} ${H}`);
+
+  // 1. Epistemic Uncertainty Heatmap underlay (glowing magenta = AI hesitation across K futures)
+  if (esveState.showHeatmap && snap.uncertainty_heatmap_b64) {
+    gHeat.appendChild(el("image", {
+      href: snap.uncertainty_heatmap_b64, x: 0, y: 0, width: W, height: H, opacity: 0.45,
+    }));
+  }
+
+  // 2. Erased mistakes from this round (crimson dashed strikethrough)
+  if (esveState.showErased && snap.erased_strokes) {
+    snap.erased_strokes.forEach((es) => {
+      const res = computeCenterlineD(es, W, H, 1.0);
+      if (res.d) {
+        gErased.appendChild(el("path", {
+          d: res.d, fill: "none", stroke: "#ef4444", "stroke-opacity": 0.72,
+          "stroke-width": 1.8, "stroke-dasharray": "5 4", "stroke-linecap": "round",
+        }));
+      }
+    });
+  }
+
+  // 3. Solid fills
+  (snap.solid_fills || []).forEach((poly) => {
+    const pts = poly.map((p) => `${(p[0] * W).toFixed(1)},${(p[1] * H).toFixed(1)}`).join(" ");
+    gSolid.appendChild(el("polygon", { points: pts, fill: "#111111" }));
+  });
+
+  // 4. Active strokes (Exploratory ghost strokes vs Committed / Mutated / Born strokes)
+  snap.active_strokes.forEach((s, idx) => {
+    const isSel = idx === esveState.selectedStrokeIdx;
+    if (s.status === "EXPLORE") {
+      if (!esveState.showGhost) return;
+      const res = computeCenterlineD(s, W, H, 1.0);
+      const p = el("path", {
+        d: res.d, fill: "none", stroke: isSel ? "#2563eb" : "#64748b",
+        "stroke-opacity": isSel ? 0.9 : 0.48, "stroke-width": 1.4,
+        "stroke-dasharray": "3 3", class: "stroke-selectable",
+      });
+      p.addEventListener("click", (e) => {
+        e.stopPropagation();
+        esveState.selectedStrokeIdx = idx;
+        renderEsveCanvas();
+      });
+      gGhost.appendChild(p);
+      return;
+    }
+
+    const env = computeEnvelopeD(s, W, H, 1.0);
+    let fill = "#111111";
+    if (isSel) fill = "#2563eb";
+    else if (s.status === "MUTATED" && snap.round < 4) fill = "#059669";
+    const p = el("path", { d: env.d, fill, class: "stroke-selectable" });
+    p.addEventListener("click", (e) => {
+      e.stopPropagation();
+      esveState.selectedStrokeIdx = idx;
+      renderEsveCanvas();
+    });
+    gActive.appendChild(p);
+  });
+
+  // 5. Draggable cubic Bezier handles for live mid-round causal intervention!
+  if (esveState.editHandles && esveState.selectedStrokeIdx !== null && snap.active_strokes[esveState.selectedStrokeIdx]) {
+    const s = snap.active_strokes[esveState.selectedStrokeIdx];
+    s.segments.forEach((seg, segIdx) => {
+      const p0 = [seg.p0[0] * W, seg.p0[1] * H];
+      const p1 = [seg.p1[0] * W, seg.p1[1] * H];
+      const p2 = [seg.p2[0] * W, seg.p2[1] * H];
+      const p3 = [seg.p3[0] * W, seg.p3[1] * H];
+      gHandles.appendChild(el("line", { x1: p0[0], y1: p0[1], x2: p1[0], y2: p1[1], stroke: "#94a3b8", "stroke-width": 1, "stroke-dasharray": "3 2" }));
+      gHandles.appendChild(el("line", { x1: p3[0], y1: p3[1], x2: p2[0], y2: p2[1], stroke: "#94a3b8", "stroke-width": 1, "stroke-dasharray": "3 2" }));
+      [["p0", p0, "#ef4444", 5.0], ["p1", p1, "#3b82f6", 4.2], ["p2", p2, "#3b82f6", 4.2], ["p3", p3, "#ef4444", 5.0]].forEach(([key, pt, color, rad]) => {
+        const c = el("circle", { cx: pt[0], cy: pt[1], r: rad, fill: color, stroke: "#fff", "stroke-width": 1.3, class: "handle-pt" });
+        c.addEventListener("pointerdown", (ev) => {
+          ev.stopPropagation();
+          esveState.dragInfo = { strokeIdx: esveState.selectedStrokeIdx, segIdx, key };
+        });
+        gHandles.appendChild(c);
+      });
+    });
+  }
+}
+
+function renderEsvePanels() {
+  const snap = currentEsveSnap();
+  const stepBtn = document.getElementById("esveStepBtn");
+  const nextR = Math.min(4, esveState.rounds.length + 1);
+  if (esveState.rounds.length === 0) {
+    stepBtn.textContent = "執行下一輪（Round 1 空白起稿）";
+    stepBtn.disabled = false;
+  } else if (esveState.rounds.length < 4) {
+    stepBtn.textContent = `以目前畫布繼續演化（執行 Round ${nextR}）`;
+    stepBtn.disabled = false;
+  } else {
+    stepBtn.textContent = "已完成 4 輪演化（可點任一輪改線或重置）";
+    stepBtn.disabled = false;
+  }
+
+  document.querySelectorAll("#esveRoundBar .mode-btn").forEach((b) => {
+    const r = Number(b.dataset.eround);
+    b.disabled = r > esveState.rounds.length;
+    b.classList.toggle("active", snap && snap.round === r);
+  });
+
+  if (!snap) {
+    document.getElementById("eRound").textContent = "0 / 4";
+    document.getElementById("eUnc").textContent = "—";
+    document.getElementById("eErased").textContent = "—";
+    document.getElementById("eMutated").textContent = "—";
+    document.getElementById("eBorn").textContent = "—";
+    document.getElementById("eExplore").textContent = "—";
+    document.getElementById("esveActionLog").textContent = "空白畫布就緒：點擊左側按鈕啟動多未來分岔試錯。";
+    document.getElementById("esveFuturesGrid").innerHTML = "";
+    document.getElementById("esveUncChart").innerHTML = "";
+    document.getElementById("esveExportSvgBtn").disabled = true;
+    return;
+  }
+
+  document.getElementById("eRound").textContent = `${snap.round} / 4`;
+  document.getElementById("eUnc").textContent = `${(snap.epistemic.mean_uncertainty * 100).toFixed(1)}%`;
+  document.getElementById("eErased").textContent = snap.counts.erased;
+  document.getElementById("eMutated").textContent = snap.counts.mutated;
+  document.getElementById("eBorn").textContent = snap.counts.born;
+  document.getElementById("eExplore").textContent = snap.counts.explore;
+  document.getElementById("esveExportSvgBtn").disabled = false;
+
+  const logLines = [
+    `[${snap.round_name}] (${snap.epistemic.round_total_ms} ms, K=${snap.num_futures})`,
+    ...snap.actions_log,
+    `共識一致率：${(snap.epistemic.agreement_ratio * 100).toFixed(1)}%｜活躍筆畫：${snap.epistemic.total_active}`,
+  ];
+  document.getElementById("esveActionLog").textContent = logLines.join("\n");
+  document.getElementById("esveCanvasHint").textContent =
+    `正在檢視 ${snap.round_name}｜點選任一線條可拖曳紅/藍控制點介入修改，再執行下一輪觀察因果演化。`;
+
+  // Render K parallel imagined future thumbnails
+  const grid = document.getElementById("esveFuturesGrid");
+  grid.innerHTML = "";
+  (snap.future_thumbs_b64 || []).forEach((src, i) => {
+    const img = document.createElement("img");
+    img.src = src;
+    img.alt = `Parallel Future #${i + 1}`;
+    img.title = `平行想像未來 #${i + 1}`;
+    grid.appendChild(img);
+  });
+
+  // Render Epistemic Uncertainty Convergence Chart across completed rounds
+  const chart = document.getElementById("esveUncChart");
+  chart.innerHTML = "";
+  const cw = 280, ch = 120, pad = 22;
+  chart.appendChild(el("line", { x1: pad, y1: ch - pad, x2: cw - pad, y2: ch - pad, stroke: "#334155" }));
+  chart.appendChild(el("line", { x1: pad, y1: pad, x2: pad, y2: ch - pad, stroke: "#334155" }));
+  const pts = esveState.rounds.map((r, i) => {
+    const x = pad + (i / 3) * (cw - 2 * pad);
+    const y = ch - pad - Math.min(1, r.epistemic.mean_uncertainty) * (ch - 2 * pad);
+    return [x, y, r.epistemic.mean_uncertainty];
+  });
+  if (pts.length >= 2) {
+    chart.appendChild(el("polyline", {
+      points: pts.map((p) => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(" "),
+      fill: "none", stroke: "#c084fc", "stroke-width": 2.4,
+    }));
+  }
+  pts.forEach(([x, y, u], i) => {
+    chart.appendChild(el("circle", { cx: x, cy: y, r: 4, fill: i === esveState.viewIdx ? "#3dd9b6" : "#c084fc" }));
+    const lbl = el("text", { x: x - 8, y: ch - 6, fill: "#94a3b8", "font-size": 10 });
+    lbl.textContent = `R${i + 1}`;
+    chart.appendChild(lbl);
+    const val = el("text", { x: x - 10, y: Math.max(12, y - 7), fill: "#e2e8f0", "font-size": 9 });
+    val.textContent = `${(u * 100).toFixed(0)}%`;
+    chart.appendChild(val);
+  });
+}
+
+async function runEsveNextRound() {
+  const overlay = document.getElementById("esveLoading");
+  const loadTxt = document.getElementById("esveLoadingText");
+  // Branch from currently viewed round if user stepped back and edited!
+  const baseIdx = esveState.viewIdx;
+  const nextRound = Math.min(4, baseIdx + 2);
+  const prevSnap = baseIdx >= 0 ? esveState.rounds[baseIdx] : null;
+  const k = Number(document.getElementById("esveFutures").value) || 3;
+  const modelKey = document.getElementById("esveModel").value;
+
+  overlay.classList.remove("hidden");
+  loadTxt.textContent = `Round ${nextRound}/4：正在平行採樣 ${k} 條隨機未來（${modelKey}）計算共識場與擦除錯筆...`;
+
+  try {
+    const res = await fetch("/api/evolution/step", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        prompt: document.getElementById("esvePrompt").value.trim() || "戴著耳機的貓娘頭像",
+        round_idx: nextRound,
+        prev_strokes: prevSnap ? prevSnap.active_strokes : [],
+        prev_solid_fills: prevSnap ? prevSnap.solid_fills : [],
+        model_key: modelKey,
+        style: "anime",
+        seed: Number(document.getElementById("esveSeed").value) || 42,
+        num_futures: k,
+      }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ detail: res.statusText }));
+      throw new Error(err.detail || "Evolution step failed");
+    }
+    const snap = await res.json();
+    // Truncate any stale future rounds if user branched from an earlier edited round
+    esveState.rounds = esveState.rounds.slice(0, nextRound - 1);
+    esveState.rounds.push(snap);
+    esveState.viewIdx = esveState.rounds.length - 1;
+    esveState.selectedStrokeIdx = snap.active_strokes.length > 0 ? 0 : null;
+    renderEsvePanels();
+    renderEsveCanvas();
+  } catch (err) {
+    alert(`演化步驟失敗：${err.message}`);
+  } finally {
+    overlay.classList.add("hidden");
+  }
+}
+
+async function runEsveAllRounds() {
+  const overlay = document.getElementById("esveLoading");
+  const loadTxt = document.getElementById("esveLoadingText");
+  const k = Number(document.getElementById("esveFutures").value) || 3;
+  const modelKey = document.getElementById("esveModel").value;
+
+  overlay.classList.remove("hidden");
+  loadTxt.textContent = `正在從完全空白畫布執行完整 4 輪多未來因果演化（每輪 K=${k} 條分岔，${modelKey}）...`;
+
+  try {
+    const res = await fetch("/api/evolution/run_all", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        prompt: document.getElementById("esvePrompt").value.trim() || "戴著耳機的貓娘頭像",
+        model_key: modelKey,
+        style: "anime",
+        seed: Number(document.getElementById("esveSeed").value) || 42,
+        num_futures: k,
+      }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ detail: res.statusText }));
+      throw new Error(err.detail || "Evolution run_all failed");
+    }
+    const data = await res.json();
+    esveState.rounds = data.rounds || [];
+    esveState.viewIdx = esveState.rounds.length - 1;
+    const last = currentEsveSnap();
+    esveState.selectedStrokeIdx = last && last.active_strokes.length > 0 ? 0 : null;
+    renderEsvePanels();
+    renderEsveCanvas();
+  } catch (err) {
+    alert(`完整演化失敗：${err.message}`);
+  } finally {
+    overlay.classList.add("hidden");
+  }
+}
+
+const esveSvgEl = document.getElementById("esveCanvas");
+esveSvgEl.addEventListener("pointermove", (ev) => {
+  if (!esveState.dragInfo) return;
+  const snap = currentEsveSnap();
+  if (!snap) return;
+  const rect = esveSvgEl.getBoundingClientRect();
+  const nx = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
+  const ny = Math.max(0, Math.min(1, (ev.clientY - rect.top) / rect.height));
+  const { strokeIdx, segIdx, key } = esveState.dragInfo;
+  const segs = snap.active_strokes[strokeIdx].segments;
+  segs[segIdx][key] = [Number(nx.toFixed(5)), Number(ny.toFixed(5))];
+  if (key === "p3" && segIdx + 1 < segs.length) segs[segIdx + 1].p0 = [...segs[segIdx].p3];
+  if (key === "p0" && segIdx - 1 >= 0) segs[segIdx - 1].p3 = [...segs[segIdx].p0];
+  renderEsveCanvas();
+});
+window.addEventListener("pointerup", () => { esveState.dragInfo = null; });
+
+document.getElementById("esveFutures").addEventListener("input", (e) => {
+  document.getElementById("esveKVal").textContent = e.target.value;
+});
+document.getElementById("esveStepBtn").addEventListener("click", runEsveNextRound);
+document.getElementById("esveRunAllBtn").addEventListener("click", runEsveAllRounds);
+document.getElementById("esveResetBtn").addEventListener("click", () => {
+  esveState.rounds = [];
+  esveState.viewIdx = -1;
+  esveState.selectedStrokeIdx = null;
+  renderEsvePanels();
+  renderEsveCanvas();
+});
+document.querySelectorAll("#esveRoundBar .mode-btn").forEach((b) => {
+  b.addEventListener("click", () => {
+    const idx = Number(b.dataset.eround) - 1;
+    if (idx >= 0 && idx < esveState.rounds.length) {
+      esveState.viewIdx = idx;
+      esveState.selectedStrokeIdx = esveState.rounds[idx].active_strokes.length > 0 ? 0 : null;
+      renderEsvePanels();
+      renderEsveCanvas();
+    }
+  });
+});
+[["esveShowHeatmap", "showHeatmap"], ["esveShowErased", "showErased"], ["esveShowGhost", "showGhost"], ["esveEditHandles", "editHandles"]].forEach(([id, prop]) => {
+  document.getElementById(id).addEventListener("change", (e) => {
+    esveState[prop] = e.target.checked;
+    renderEsveCanvas();
+  });
+});
+document.getElementById("esveExportSvgBtn").addEventListener("click", async () => {
+  const snap = currentEsveSnap();
+  if (!snap) return;
+  const committed = snap.active_strokes.filter((s) => s.status !== "EXPLORE");
+  const res = await fetch("/api/export_svg", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      strokes: committed,
+      solid_fills: snap.solid_fills || [],
+      width: snap.width || 512,
+      height: snap.height || 512,
+      mode: "envelope",
+    }),
+  });
+  const blob = new Blob([await res.text()], { type: "image/svg+xml" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `vectorline_esve_round${snap.round}.svg`;
+  a.click();
+  URL.revokeObjectURL(a.href);
 });
 
 document.querySelectorAll(".mode-btn").forEach((btn) => {

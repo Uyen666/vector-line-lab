@@ -61,6 +61,16 @@ Standard SVG 1.1 `<path>` elements cannot natively vary `stroke-width` along a s
 - **Editable Centerline SVG**: Single-spine cubic paths (with embedded `data-widths` JSON metadata) for Clip Studio Paint vector layers and Inkscape.
 - **HD Process Video (MP4 H.264 & WebM VP9)**: Incremental OpenCV + FFmpeg rendering at `768×768` or `1024×1024` @ 30 FPS, preserving any live browser control-point edits.
 
+### 5. Novel Mode — ESVE: Evolutionary Stochastic Vector Equilibrium (Blank-Canvas Trial & Error)
+Beyond post-hoc stroke ordering, VectorLineLab introduces **ESVE**, a causal blank-canvas drawing engine with no pre-baked target image:
+- **Multi-Future Monte Carlo Consensus & Epistemic Uncertainty Field**: Each round samples $K$ parallel stochastic futures conditioned on the *current* vector canvas. High-agreement regions are promoted to ink (`COMMIT`), diverging regions appear as tentative exploratory ghost strokes (`EXPLORE`) over a glowing purple uncertainty heatmap, and old strokes that lose consensus across futures are explicitly pruned (`ERASE`).
+- **Geometric Darwinian Stroke Ledger**: Tracks persistent stroke lineages across rounds (`BORN`, `MUTATED`, `SURVIVED`, `ERASED`) via symmetric Chamfer matching, driving epistemic uncertainty from `51.2% → 62.7% → 39.6% → 18.3%` while consensus climbs from `29.3% → 90.5%` (~2.6–3.0 s per warm K=3 round on RTX 5070).
+- **Live Causal Intervention**: Pause after any round, drag any cubic Bézier control point, and run the next round — the $K$ futures re-branch directly around your manual edit.
+
+<div align="center">
+<img src="assets/esve_round3_preview.png" width="760" alt="ESVE Multi-Future Consensus, Crimson Erased Strokes, K=3 Futures, and Entropy Collapse Chart" />
+</div>
+
 ---
 
 ## Verified Local Benchmarks (RTX 5070 Laptop GPU, 8 GB VRAM)
@@ -140,11 +150,15 @@ PYTHONPATH=src uv run python -m vector_line_lab.experiments
 ```text
 vector-line-lab/
 ├── pyproject.toml
-├── assets/demo_animagine_catgirl.gif   # Auto-playing 512x512 README hero preview
+├── launch_vector_line_lab.ps1          # 1-click Windows launcher script
+├── assets/
+│   ├── demo_animagine_catgirl.gif      # Auto-playing 512x512 README hero preview
+│   └── esve_round3_preview.png         # ESVE multi-future trial-and-error UI preview
 ├── demo_animagine_catgirl.mp4          # Real 768x768 H.264 4-stage output sample
 ├── experiments_report.json             # Verified local GPU benchmark results (H1-H3)
 ├── src/vector_line_lab/
 │   ├── diff_renderer.py                # H1: Original fixed-tau vs Multi-scale Annealed AABB SDF
+│   ├── evolution_engine.py             # ESVE: Multi-future consensus field & Darwinian stroke ledger
 │   ├── vector_pipeline.py              # Topology-first variable-width Bezier pipeline & 4-stage layers
 │   ├── text_to_lineart.py              # Animagine XL 4.0 + SD-Turbo multi-model GPU engine
 │   ├── video_exporter.py               # Incremental 4-stage OpenCV + FFmpeg MP4/WebM exporter

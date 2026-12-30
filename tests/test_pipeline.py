@@ -5,6 +5,11 @@ from __future__ import annotations
 import pytest
 
 from vector_line_lab.diff_renderer import run_h1_experiment
+from vector_line_lab.evolution_engine import (
+    compute_multi_future_fields,
+    darwinian_stroke_reconcile,
+    rasterize_canvas_for_conditioning,
+)
 from vector_line_lab.text_to_lineart import (
     generate_procedural_benchmark_lineart,
     normalize_prompt_to_lineart,
@@ -107,3 +112,56 @@ def test_h2_topology_first_reduces_fragments_and_improves_closure() -> None:
     assert "stage-1-construction-guides" in proposed["svg_layered"]
     assert "stage-2-rough-draft" in proposed["svg_layered"]
     assert "data-widths=" in proposed["svg_centerline"]
+
+
+def test_esve_consensus_field_and_darwinian_erasure() -> None:
+    """ESVE: Multi-future consensus preserves shared strokes and erases unsupported mistakes."""
+    import cv2
+    import numpy as np
+
+    h, w = 256, 256
+    # Three parallel futures agree on a horizontal bar (y=80) but disagree on a vertical line
+    m1 = np.zeros((h, w), dtype=np.uint8)
+    m2 = np.zeros((h, w), dtype=np.uint8)
+    m3 = np.zeros((h, w), dtype=np.uint8)
+    for m in (m1, m2, m3):
+        cv2.line(m, (40, 80), (210, 80), 1, thickness=4)
+    cv2.line(m1, (128, 120), (128, 220), 1, thickness=4)  # Only future 1 has this
+
+    fields = compute_multi_future_fields([m1, m2, m3], blur_sigma=1.0)
+    assert fields["consensus_map"][80, 125] > 0.85
+    assert fields["uncertainty_map"][170, 128] > 0.5
+
+    # Previous round had 1 good stroke (y=80) and 1 bad mistake stroke (y=210, zero support)
+    prev_strokes = [
+        {
+            "id": "old_good",
+            "segments": [{"p0": [0.16, 0.31], "p1": [0.40, 0.31], "p2": [0.60, 0.31], "p3": [0.82, 0.31], "widths": [0.008]*4}],
+            "status": "BORN",
+            "birth_round": 1,
+            "age": 1,
+        },
+        {
+            "id": "old_mistake",
+            "segments": [{"p0": [0.15, 0.85], "p1": [0.35, 0.85], "p2": [0.55, 0.85], "p3": [0.75, 0.85], "widths": [0.008]*4}],
+            "status": "EXPLORE",
+            "birth_round": 1,
+            "age": 1,
+        },
+    ]
+    cond = rasterize_canvas_for_conditioning(prev_strokes, [], size=256)
+    assert cond.shape == (256, 256, 3)
+
+    rec = darwinian_stroke_reconcile(
+        prev_strokes=prev_strokes,
+        new_consensus_strokes=[],
+        exploratory_strokes=[],
+        consensus_map=fields["consensus_map"],
+        uncertainty_map=fields["uncertainty_map"],
+        round_idx=2,
+        erase_support_thresh=0.25,
+    )
+    assert rec["counts"]["survived"] == 1
+    assert rec["counts"]["erased"] == 1
+    assert rec["erased_strokes"][0]["id"] == "old_mistake"
+    assert rec["active_strokes"][0]["id"] == "old_good"
