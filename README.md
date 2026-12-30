@@ -61,14 +61,14 @@ Standard SVG 1.1 `<path>` elements cannot natively vary `stroke-width` along a s
 - **Editable Centerline SVG**: Single-spine cubic paths (with embedded `data-widths` JSON metadata) for Clip Studio Paint vector layers and Inkscape.
 - **HD Process Video (MP4 H.264 & WebM VP9)**: Incremental OpenCV + FFmpeg rendering at `768×768` or `1024×1024` @ 30 FPS, preserving any live browser control-point edits.
 
-### 5. Novel Mode — ESVE: Evolutionary Stochastic Vector Equilibrium (Blank-Canvas Trial & Error)
-Beyond post-hoc stroke ordering, VectorLineLab introduces **ESVE**, a causal blank-canvas drawing engine with no pre-baked target image:
-- **Multi-Future Monte Carlo Consensus & Epistemic Uncertainty Field**: Each round samples $K$ parallel stochastic futures conditioned on the *current* vector canvas. High-agreement regions are promoted to ink (`COMMIT`), diverging regions appear as tentative exploratory ghost strokes (`EXPLORE`) over a glowing purple uncertainty heatmap, and old strokes that lose consensus across futures are explicitly pruned (`ERASE`).
-- **Geometric Darwinian Stroke Ledger**: Tracks persistent stroke lineages across rounds (`BORN`, `MUTATED`, `SURVIVED`, `ERASED`) via symmetric Chamfer matching, driving epistemic uncertainty from `51.2% → 62.7% → 39.6% → 18.3%` while consensus climbs from `29.3% → 90.5%` (~2.6–3.0 s per warm K=3 round on RTX 5070).
+### 5. Novel Mode — ESVE v2: Evolutionary Stochastic Vector Equilibrium (Stroke-Space Consensus)
+Beyond post-hoc stroke ordering, VectorLineLab introduces **ESVE v2**, a causal blank-canvas drawing engine with no pre-baked target image:
+- **Stroke-Space Multi-Future Consensus & Epistemic Uncertainty Field**: Each round samples $K$ parallel stochastic futures conditioned on the *current* crisp vector canvas (`Animagine XL 4.0` default, or fast `SD-Turbo`). Sharp cubic Bézier curves are extracted directly from the consensus-selected anchor (avoiding pixel-averaging blob blur), then scored and filtered in *stroke space* against the $K$-future consensus field $\mu(x,y)$ and uncertainty field $U(x,y)$.
+- **Deduplicated Darwinian Stroke Ledger**: Tracks persistent stroke lineages across rounds (`BORN`, `MUTATED`, `SURVIVED`, `ERASED`) via symmetric Chamfer matching with spatial deduplication — collapsing epistemic uncertainty monotonically (`69.8% → 19.4% → 10.6% → 7.2%`) while pruning `16–24` unsupported strokes per round and converging to crisp **~69-stroke** Japanese anime lineart (~11.9–14.6 s per warm `Animagine XL 4.0` round on RTX 5070).
 - **Live Causal Intervention**: Pause after any round, drag any cubic Bézier control point, and run the next round — the $K$ futures re-branch directly around your manual edit.
 
 <div align="center">
-<img src="assets/esve_round3_preview.png" width="760" alt="ESVE Multi-Future Consensus, Crimson Erased Strokes, K=3 Futures, and Entropy Collapse Chart" />
+<img src="assets/esve_round3_preview.png" width="760" alt="ESVE v2 Stroke-Space Multi-Future Consensus Anime Lineart and Entropy Collapse Chart" />
 </div>
 
 ---

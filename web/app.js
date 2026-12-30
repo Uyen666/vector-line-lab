@@ -901,21 +901,21 @@ function renderEsveCanvas() {
   const H = snap.height || 512;
   document.getElementById("esveCanvas").setAttribute("viewBox", `0 0 ${W} ${H}`);
 
-  // 1. Epistemic Uncertainty Heatmap underlay (glowing magenta = AI hesitation across K futures)
-  if (esveState.showHeatmap && snap.uncertainty_heatmap_b64) {
+  // 1. Epistemic Uncertainty Heatmap underlay (subtle lavender aura in Rounds 1-3, clean in Round 4)
+  if (esveState.showHeatmap && snap.uncertainty_heatmap_b64 && snap.round < 4) {
     gHeat.appendChild(el("image", {
-      href: snap.uncertainty_heatmap_b64, x: 0, y: 0, width: W, height: H, opacity: 0.45,
+      href: snap.uncertainty_heatmap_b64, x: 0, y: 0, width: W, height: H, opacity: 0.30,
     }));
   }
 
-  // 2. Erased mistakes from this round (crimson dashed strikethrough)
+  // 2. Erased mistakes from this round (crisp 1.1px red correction pencil dashed line)
   if (esveState.showErased && snap.erased_strokes) {
     snap.erased_strokes.forEach((es) => {
       const res = computeCenterlineD(es, W, H, 1.0);
       if (res.d) {
         gErased.appendChild(el("path", {
-          d: res.d, fill: "none", stroke: "#ef4444", "stroke-opacity": 0.72,
-          "stroke-width": 1.8, "stroke-dasharray": "5 4", "stroke-linecap": "round",
+          d: res.d, fill: "none", stroke: "#ef4444", "stroke-opacity": snap.round === 4 ? 0.35 : 0.62,
+          "stroke-width": 1.15, "stroke-dasharray": "4 3", "stroke-linecap": "round",
         }));
       }
     });
@@ -927,7 +927,7 @@ function renderEsveCanvas() {
     gSolid.appendChild(el("polygon", { points: pts, fill: "#111111" }));
   });
 
-  // 4. Active strokes (Exploratory ghost strokes vs Committed / Mutated / Born strokes)
+  // 4. Active strokes (delicate exploratory pencil vs crisp jet-black anime ink)
   snap.active_strokes.forEach((s, idx) => {
     const isSel = idx === esveState.selectedStrokeIdx;
     if (s.status === "EXPLORE") {
@@ -935,7 +935,7 @@ function renderEsveCanvas() {
       const res = computeCenterlineD(s, W, H, 1.0);
       const p = el("path", {
         d: res.d, fill: "none", stroke: isSel ? "#2563eb" : "#64748b",
-        "stroke-opacity": isSel ? 0.9 : 0.48, "stroke-width": 1.4,
+        "stroke-opacity": isSel ? 0.9 : 0.42, "stroke-width": 1.05,
         "stroke-dasharray": "3 3", class: "stroke-selectable",
       });
       p.addEventListener("click", (e) => {
@@ -948,9 +948,10 @@ function renderEsveCanvas() {
     }
 
     const env = computeEnvelopeD(s, W, H, 1.0);
+    // Keep anime ink crisp jet-black; subtle emerald tint only on active mutated strokes in R2-R3
     let fill = "#111111";
     if (isSel) fill = "#2563eb";
-    else if (s.status === "MUTATED" && snap.round < 4) fill = "#059669";
+    else if (s.status === "MUTATED" && snap.round < 4) fill = "#065f46";
     const p = el("path", { d: env.d, fill, class: "stroke-selectable" });
     p.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -1178,6 +1179,12 @@ window.addEventListener("pointerup", () => { esveState.dragInfo = null; });
 
 document.getElementById("esveFutures").addEventListener("input", (e) => {
   document.getElementById("esveKVal").textContent = e.target.value;
+});
+document.getElementById("esveModel").addEventListener("change", (e) => {
+  const kEl = document.getElementById("esveFutures");
+  const kVal = document.getElementById("esveKVal");
+  kEl.value = e.target.value === "animagine-xl-4.0" ? "2" : "3";
+  kVal.textContent = kEl.value;
 });
 document.getElementById("esveStepBtn").addEventListener("click", runEsveNextRound);
 document.getElementById("esveRunAllBtn").addEventListener("click", runEsveAllRounds);

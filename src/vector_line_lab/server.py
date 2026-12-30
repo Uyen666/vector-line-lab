@@ -87,10 +87,10 @@ class EvolutionStepRequest(BaseModel):
     round_idx: int = Field(default=1, ge=1, le=4)
     prev_strokes: list[dict[str, Any]] = Field(default_factory=list)
     prev_solid_fills: list[list[list[float]]] = Field(default_factory=list)
-    model_key: str = Field(default="sd-turbo")
+    model_key: str = Field(default="animagine-xl-4.0")
     style: str = Field(default="anime")
     seed: int = Field(default=42, ge=0, le=999999)
-    num_futures: int = Field(default=3, ge=2, le=4)
+    num_futures: int = Field(default=2, ge=2, le=4)
     clean_mode: str = Field(default="ink")
 
 
@@ -98,10 +98,10 @@ class EvolutionRunAllRequest(BaseModel):
     """Payload for running all 4 causal ESVE rounds sequentially from a blank canvas."""
 
     prompt: str = Field(..., min_length=1, max_length=300)
-    model_key: str = Field(default="sd-turbo")
+    model_key: str = Field(default="animagine-xl-4.0")
     style: str = Field(default="anime")
     seed: int = Field(default=42, ge=0, le=999999)
-    num_futures: int = Field(default=3, ge=2, le=4)
+    num_futures: int = Field(default=2, ge=2, le=4)
     clean_mode: str = Field(default="ink")
 
 

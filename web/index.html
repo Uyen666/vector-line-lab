@@ -219,14 +219,14 @@
 
         <label class="field-label" for="esveModel">思考大腦（底層模型）</label>
         <select id="esveModel">
-          <option value="sd-turbo" selected>SD-Turbo（極速多未來 K=3，每輪 ~2 秒 · 推薦測試）</option>
-          <option value="animagine-xl-4.0">Animagine XL 4.0（精細日系動漫演化，每輪 ~40 秒）</option>
+          <option value="animagine-xl-4.0" selected>Animagine XL 4.0（精細日系動漫演化 · 推薦，K=2）</option>
+          <option value="sd-turbo">SD-Turbo（極速測試演化，K=3，每輪 ~2 秒）</option>
         </select>
 
         <div class="grid-2">
           <div>
-            <label class="field-label" for="esveFutures">平行未來數 K：<span id="esveKVal">3</span></label>
-            <input id="esveFutures" type="range" min="2" max="4" value="3" />
+            <label class="field-label" for="esveFutures">平行未來數 K：<span id="esveKVal">2</span></label>
+            <input id="esveFutures" type="range" min="2" max="4" value="2" />
           </div>
           <div>
             <label class="field-label" for="esveSeed">Seed</label>
