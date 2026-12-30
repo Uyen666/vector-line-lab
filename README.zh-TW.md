@@ -6,6 +6,12 @@
 
 [English](README.md) | **繁體中文**
 
+<br/>
+
+<img src="assets/demo_animagine_catgirl.gif" width="460" alt="VectorLineLab 4 階段變寬向量線稿繪製過程" />
+
+*本機從純文字提示詞 **「戴著耳機的貓娘頭像」** 從 0 生成（RTX 5070 Laptop 8 GB + `Animagine XL 4.0`）— 174 筆變寬三次貝茲曲線、4 階段真實向量繪製過程（[下載 768×768 H.264 MP4](demo_animagine_catgirl.mp4)）。*
+
 </div>
 
 ---

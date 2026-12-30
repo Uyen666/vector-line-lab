@@ -11,6 +11,12 @@
 
 **English** | [繁體中文](README.zh-TW.md)
 
+<br/>
+
+<img src="assets/demo_animagine_catgirl.gif" width="460" alt="VectorLineLab 4-Stage Variable-Width Vector Lineart Process" />
+
+*Generated locally from scratch from the text prompt **"戴著耳機的貓娘頭像"** (`Animagine XL 4.0` on an RTX 5070 Laptop 8 GB GPU) — 174 variable-width cubic Bézier strokes, 4-stage process ([Download 768×768 H.264 MP4](demo_animagine_catgirl.mp4)).*
+
 </div>
 
 ---
@@ -134,6 +140,7 @@ PYTHONPATH=src uv run python -m vector_line_lab.experiments
 ```text
 vector-line-lab/
 ├── pyproject.toml
+├── assets/demo_animagine_catgirl.gif   # Auto-playing 512x512 README hero preview
 ├── demo_animagine_catgirl.mp4          # Real 768x768 H.264 4-stage output sample
 ├── experiments_report.json             # Verified local GPU benchmark results (H1-H3)
 ├── src/vector_line_lab/
